@@ -122,6 +122,7 @@ select{padding:9px 10px;border-radius:10px;border:1px solid var(--line);backgrou
 .empty{color:var(--mut);font-size:14px}
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;align-items:center}
 .acct{border:0;background:rgba(0,0,0,.14);color:#fff;border-radius:999px;padding:9px 16px;min-height:40px;font-weight:500;display:inline-flex;align-items:center;gap:8px;max-width:220px}
+.acct[hidden]{display:none}
 .acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acct i{width:8px;height:8px;border-radius:50%;background:#fff;flex:none}.acct.busy i{opacity:.4}.acct.err i{background:#ffd166}
 dialog#dlg{border:0;border-radius:20px;padding:24px;width:min(420px,92vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
@@ -135,6 +136,15 @@ dialog#dlg::backdrop{background:rgba(0,0,0,.45)}
 #dlg .seg{margin-bottom:4px;width:max-content}
 #dlg details{margin-top:18px;font-size:14px;color:var(--mut)}#dlg summary{cursor:pointer}
 #dlg small{display:block;color:var(--mut);font-size:13px;margin-top:14px}
+.water{position:fixed;right:18px;bottom:18px;z-index:8;width:min(370px,calc(100vw - 36px));background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.22);padding:16px;display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;animation:wIn .35s ease-out}
+.water[hidden]{display:none}
+.water svg{width:44px;height:44px}
+.water b{display:block;font-size:16px;line-height:1.3}.water span{display:block;font-size:14px;color:var(--mut)}
+.water .wb{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.water .pri{background:#2b8fd6;color:#fff;border-color:#2b8fd6}
+.water .x{position:absolute;top:6px;right:8px;border:0;background:none;color:var(--mut);font-size:20px;min-width:36px;min-height:36px}
+@keyframes wIn{from{transform:translateY(30px);opacity:0}}
+.wnote{display:block;color:#2b8fd6;font-size:13px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;transition:transform .3s;z-index:9;max-width:90vw}
 .toast.show{transform:translateX(-50%) translateY(0)}
 #pipv{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;left:0}
@@ -266,6 +276,10 @@ h3.sm{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
    <div class="row"><label for="s-alarm">Âm báo hết giờ</label><select id="s-alarm"><option value="chime">Chuông gió</option><option value="bell">Chuông đồng</option><option value="digital">Bíp điện tử</option><option value="soft">Nhạc nhẹ</option></select><button class="btn" id="test" aria-label="Nghe thử">Thử</button></div>
    <div class="row"><label for="s-avol">Âm lượng báo</label><input type="range" id="s-avol" min="0" max="1" step="0.05" style="max-width:170px"></div>
    <div class="row"><label for="s-notif">Thông báo trên màn hình <small>hiện khi hết giờ, kể cả ở tab khác</small></label><input class="sw" type="checkbox" id="s-notif"></div>
+   <div class="row"><label for="s-water">Nhắc uống nước <small class="wnote" id="wnext"></small></label><input class="sw" type="checkbox" id="s-water"></div>
+   <div class="row"><label for="s-wint">Nhắc sau mỗi</label><select id="s-wint"><option value="15">15 phút</option><option value="20">20 phút</option><option value="30">30 phút</option><option value="45">45 phút</option><option value="60">1 giờ</option><option value="90">1 giờ 30 phút</option><option value="120">2 giờ</option></select></div>
+   <div class="row"><label for="s-wsnd">Âm thanh nhắc uống nước</label><select id="s-wsnd"><option value="drop">Giọt nước</option><option value="bubble">Bong bóng</option><option value="pour">Rót nước</option><option value="chime">Chuông nhẹ</option><option value="none">Không âm thanh</option></select><button class="btn" id="wtest" aria-label="Nghe thử âm nhắc uống nước">Thử</button></div>
+   <div class="row"><label for="s-wrun">Chỉ đếm giờ nhắc khi đồng hồ đang chạy <small>tạm dừng thì lời nhắc cũng tạm dừng</small></label><input class="sw" type="checkbox" id="s-wrun"></div>
    <div class="row"><label for="s-tips">Gợi ý & bài thở trong giờ nghỉ</label><input class="sw" type="checkbox" id="s-tips"></div>
    <div class="row"><label for="s-pal">Bảng màu</label><select id="s-pal"></select></div>
    <div class="row"><label for="s-font">Phông chữ</label><select id="s-font"></select></div>
@@ -318,6 +332,12 @@ h3.sm{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
 
 <div class="toast" id="toast" role="status"></div>
 <dialog id="dlg" aria-label="Tài khoản"></dialog>
+<div class="water" id="water" hidden role="alertdialog" aria-labelledby="wtitle">
+ <svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4C16 13 9 20 9 28a13 13 0 0 0 26 0C35 20 28 13 22 4z" fill="#2b8fd6"/><path d="M15 29a7 7 0 0 0 6 7" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".8"/></svg>
+ <div><b id="wtitle">Đến giờ uống nước</b><span id="wtxt"></span></div>
+ <div class="wb"><button class="btn pri" id="wdrank">Đã uống 1 cốc</button><button class="btn" id="wsnooze">10 phút nữa</button></div>
+ <button class="x" id="wclose" aria-label="Đóng">×</button>
+</div>
 <video id="pipv" muted playsinline></video>
 
 <script>
@@ -331,7 +351,7 @@ const LABEL={focus:'Tập trung',short:'Nghỉ ngắn',long:'Nghỉ dài'};
 const toast=(m)=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)};
 
 /* ---------- settings ---------- */
-const DEF={focus:25,short:5,long:15,every:4,autoB:true,autoF:false,ambF:true,alarm:'chime',avol:.7,notif:false,goal:120,amb:.7,range:'7',pal:'tomato',font:'Be Vietnam Pro',clock:'ring',tips:true};
+const DEF={focus:25,short:5,long:15,every:4,autoB:true,autoF:false,ambF:true,alarm:'chime',avol:.7,notif:false,goal:120,amb:.7,range:'7',pal:'tomato',font:'Be Vietnam Pro',clock:'ring',tips:true,water:false,wint:45,wsnd:'drop',wrun:false};
 const S=Object.assign({},DEF,store.get('settings',{}));
 if(S.font==='Sora'&&!S.fontPicked)S.font='Be Vietnam Pro';
 const saveS=()=>store.set('settings',S);
@@ -589,11 +609,11 @@ async function openPip(){
    const w=await documentPictureInPicture.requestWindow({width:300,height:210});
    w.document.head.innerHTML=`<link rel="stylesheet" href="${new URL('fonts/fonts.css',location.href)}"><style>
    body{margin:0;font-family:'${S.font}',Sora,system-ui,sans-serif;color:#fff;display:grid;place-content:center;text-align:center;height:100vh;gap:6px;transition:background .5s;overflow:hidden}
-   #t{font-size:min(28vw,72px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}#m{font-size:14px;opacity:.9;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+   #w{margin-top:6px;background:#fff;color:#1a6fb0;border-radius:12px;padding:6px 10px;font-size:13px;font-weight:600}#w[hidden]{display:none}#w button{padding:4px 10px;margin-left:6px;background:#2b8fd6;color:#fff}#t{font-size:min(28vw,72px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}#m{font-size:14px;opacity:.9;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
    .pb{height:5px;background:rgba(255,255,255,.25);border-radius:5px;width:min(80vw,240px);margin:6px auto}#p{height:100%;background:#fff;border-radius:5px}
    .b{display:flex;gap:8px;justify-content:center}button{font:inherit;border:0;border-radius:99px;padding:7px 16px;background:#fff;color:#333;font-weight:600;cursor:pointer}button+button{background:rgba(255,255,255,.2);color:#fff}</style>`;
-   w.document.body.innerHTML='<div id="m"></div><div id="t"></div><div class="pb"><div id="p"></div></div><div class="b"><button id="g"></button><button id="s">Kế tiếp</button></div>';
-   w.document.getElementById('g').onclick=toggle; w.document.getElementById('s').onclick=skip;
+   w.document.body.innerHTML='<div id="m"></div><div id="t"></div><div class="pb"><div id="p"></div></div><div class="b"><button id="g"></button><button id="s">Kế tiếp</button></div><div id="w" hidden>Đến giờ uống nước <button id="wd">Đã uống</button></div>';
+   w.document.getElementById('g').onclick=toggle; w.document.getElementById('s').onclick=skip; w.document.getElementById('wd').onclick=()=>drankWater(); w.document.getElementById('w').hidden=$('#water').hidden;
    w.addEventListener('keydown',onKey);
    pipWin=w; w.addEventListener('pagehide',()=>{pipWin=null}); render(); return;
   }catch(e){/* fall through to video PiP */}
@@ -788,8 +808,73 @@ $('#bkr').onclick=e=>{
 };
 
 
+
+/* ---------- water reminder ---------- */
+const wLog=store.get('waterLog',{});
+const cups=()=>wLog[dk(new Date())]||0;
+let wLeft=store.get('wLeft',S.wint*60e3), wLast=Date.now();
+function waterSound(kind=S.wsnd){
+ if(kind==='none')return; ac(); const k={nodes:[]}, f=mk(k), o=f.gain(S.avol); o.connect(AC.destination);
+ const drop=(when,base)=>{const os=AC.createOscillator(),g=f.gain(0),t=AC.currentTime+when;os.frequency.setValueAtTime(base,t);os.frequency.exponentialRampToValueAtTime(base*2.6,t+.09);
+  g.gain.linearRampToValueAtTime(.35,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+.18);f.chain(os,g,o);os.start(t);os.stop(t+.2)};
+ if(kind==='drop'){drop(0,520);drop(.38,600);drop(.62,480)}
+ else if(kind==='bubble'){for(let i=0;i<9;i++)drop(i*.07+Math.random()*.04,300+Math.random()*500)}
+ else if(kind==='pour'){const s0=AC.createBufferSource();s0.buffer=nbuf('pink');const bp=f.filt('bandpass',900,1.4),g=f.gain(0),t=AC.currentTime;
+  bp.frequency.setValueAtTime(700,t);bp.frequency.linearRampToValueAtTime(2200,t+1.6);g.gain.linearRampToValueAtTime(.5,t+.15);g.gain.setValueAtTime(.5,t+1.4);g.gain.linearRampToValueAtTime(0,t+1.8);
+  f.chain(s0,bp,g,o);s0.start(t);s0.stop(t+1.9);drop(1.9,700)}
+ else{[880,1318.5].forEach((n,i)=>{f.tone(n,.18,1.4,o,'triangle',i*.35);f.tone(n*2,.04,.7,o,'sine',i*.35)})}
+ setTimeout(()=>o.disconnect(),3000);
+}
+function waterText(){const c=cups();return c?`Hôm nay bạn đã uống ${c} cốc. Uống thêm một cốc nhé.`:'Bạn chưa uống cốc nào hôm nay. Uống một cốc nước nhé.'}
+function showPipWater(on){if(pipWin){const w=pipWin.document.getElementById('w');if(w)w.hidden=!on}}
+function fireWater(){
+ wLeft=S.wint*60e3; store.set('wLeft',wLeft);
+ $('#wtxt').textContent=waterText(); $('#water').hidden=false; showPipWater(true);
+ waterSound();
+ if('Notification' in window&&Notification.permission==='granted'){
+  try{const n=new Notification('Đến giờ uống nước',{body:waterText(),tag:'pomo-water',silent:true});n.onclick=()=>{window.focus();n.close()}}catch(e){}
+ }
+}
+function hideWater(){$('#water').hidden=true;showPipWater(false)}
+function drankWater(){
+ const k=dk(new Date()); wLog[k]=(wLog[k]||0)+1;
+ Object.keys(wLog).sort().slice(0,-60).forEach(x=>delete wLog[x]); store.set('waterLog',wLog);
+ wLeft=S.wint*60e3; store.set('wLeft',wLeft); hideWater(); updateWater();
+ toast(`Tuyệt! Hôm nay ${wLog[k]} cốc nước.`);
+}
+function updateWater(){
+ const el=$('#wnext');
+ if(!S.water){el.textContent='';return}
+ const paused=S.wrun&&!st.running, m=Math.max(1,Math.ceil(wLeft/60e3));
+ el.textContent=`Hôm nay ${cups()} cốc · ${paused?'đang tạm dừng, còn '+m+' phút':'lần nhắc tới sau '+m+' phút'}`;
+}
+function checkWater(){
+ const now=Date.now(), dt=now-wLast; wLast=now;
+ if(!S.water)return;
+ if(!(S.wrun&&!st.running)){wLeft-=dt; if(wLeft<=0)fireWater()}
+ store.set('wLeft',wLeft); updateWater();
+}
+setInterval(checkWater,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkWater()});
+$('#wdrank').onclick=drankWater;
+$('#wsnooze').onclick=()=>{wLeft=10*60e3;store.set('wLeft',wLeft);hideWater();updateWater();toast('Sẽ nhắc lại sau 10 phút.')};
+$('#wclose').onclick=hideWater;
+$('#wtest').onclick=()=>waterSound();
+$('#s-wsnd').value=S.wsnd; $('#s-wsnd').onchange=e=>{S.wsnd=e.target.value;saveS();waterSound()};
+$('#s-wint').value=S.wint; $('#s-wint').onchange=e=>{S.wint=+e.target.value;saveS();wLeft=S.wint*60e3;store.set('wLeft',wLeft);updateWater()};
+$('#s-wrun').checked=S.wrun; $('#s-wrun').onchange=e=>{S.wrun=e.target.checked;saveS();updateWater()};
+$('#s-water').checked=S.water;
+$('#s-water').onchange=async e=>{
+ S.water=e.target.checked; saveS(); wLeft=S.wint*60e3; wLast=Date.now(); store.set('wLeft',wLeft); updateWater();
+ if(!S.water){hideWater();return}
+ ac();
+ if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(x){}}
+ toast('Notification' in window&&Notification.permission==='granted'?`Sẽ nhắc uống nước mỗi ${S.wint} phút, kể cả khi bạn ở tab khác.`:`Sẽ nhắc uống nước mỗi ${S.wint} phút trên trang này. Cho phép thông báo để được nhắc cả khi ở tab khác.`);
+};
+updateWater();
+
 /* ---------- account & sync (only when served by the Cloudflare Worker) ---------- */
-const SYNCK=['focus','short','long','every','autoB','autoF','ambF','alarm','avol','goal','pal','font','fontPicked','clock','tips'];
+const SYNCK=['focus','short','long','every','autoB','autoF','ambF','alarm','avol','goal','pal','font','fontPicked','clock','tips','water','wint','wsnd','wrun'];
 const sig=()=>JSON.stringify(SYNCK.map(k=>S[k]));
 const acct={token:store.get('token',null),user:store.get('user',null),last:store.get('lastSync',0),msg:'',avail:false};
 let applying=false,syncT=0,syncing=false,again=false,lastSig=sig();
@@ -815,7 +900,8 @@ async function api(path,body,method){
 function schedule(ms){if(!acct.token||!acct.avail)return;clearTimeout(syncT);syncT=setTimeout(sync,ms)}
 function fillSettings(){
  ['focus','short','long','every','goal'].forEach(k=>{$('#s-'+k).value=S[k]});
- ['autoB','autoF','ambF','tips'].forEach(k=>{$('#s-'+k).checked=!!S[k]});
+ ['autoB','autoF','ambF','tips','water','wrun'].forEach(k=>{$('#s-'+k).checked=!!S[k]});
+ $('#s-wint').value=S.wint; $('#s-wsnd').value=S.wsnd;
  ['alarm','avol','pal','font','clock'].forEach(k=>{$('#s-'+k).value=S[k]});
  if(!st.running&&st.remaining>dur(st.mode)){st.remaining=dur(st.mode);saveSt()}
 }
