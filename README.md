@@ -34,7 +34,9 @@ Mở http://localhost:8787
 
 ## Bảo mật và giới hạn
 
-- Mật khẩu được băm bằng PBKDF2-SHA256 (100.000 vòng, salt riêng từng tài khoản). Máy chủ không lưu mật khẩu gốc.
+- Mật khẩu được băm ngay trong trình duyệt bằng PBKDF2-SHA256 (200.000 vòng), rồi máy chủ băm thêm một lớp với salt ngẫu nhiên
+  riêng từng tài khoản. Mật khẩu gốc không bao giờ rời khỏi trình duyệt. Phần băm nặng chạy ở trình duyệt để không vượt
+  giới hạn ~10 ms CPU mỗi lượt gọi của gói Free.
 - Đăng nhập sai 10 lần liên tiếp thì tài khoản bị khoá 15 phút. Phiên đăng nhập có hạn 30 ngày.
 - Đổi mật khẩu sẽ đăng xuất các thiết bị khác.
 - Không có email nên **không có chức năng quên mật khẩu**. Để đặt lại cho ai đó: Cloudflare Dashboard → Storage & Databases → D1 →

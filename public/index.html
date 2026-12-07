@@ -800,6 +800,12 @@ store.hook=k=>{
  else if(k!=='sessions'&&k!=='wipedAt')return;
  schedule(k==='settings'||k==='presets'?3000:800);
 };
+// Stretch the password in the browser (no CPU limit here); the server only ever sees this derived key.
+async function pwKey(user,pw){
+ const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+ const b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('pomodoro-len-len|'+user),iterations:200000},k,256);
+ return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
 async function api(path,body,method){
  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:{'content-type':'application/json',...(acct.token?{authorization:'Bearer '+acct.token}:{})},body:body?JSON.stringify(body):undefined});
  let d={}; try{d=await r.json()}catch(e){}
@@ -892,13 +898,13 @@ $('#dlg').addEventListener('submit',async e=>{
   if(pw.length<6){err.textContent='Mật khẩu cần từ 6 ký tự trở lên.';return}
   if(dlgTab==='register'&&pw!==$('#ap2').value){err.textContent='Hai mật khẩu chưa khớp.';return}
   btn.disabled=true; btn.textContent='Đang xử lý…';
-  try{signIn(await api(dlgTab==='register'?'/api/register':'/api/login',{username:u,password:pw}))}
+  try{signIn(await api(dlgTab==='register'?'/api/register':'/api/login',{username:u,password:await pwKey(u,pw)}))}
   catch(x){err.textContent=x.status?x.message:'Không kết nối được máy chủ.';btn.disabled=false;btn.textContent=dlgTab==='register'?'Tạo tài khoản':'Đăng nhập'}
  }else if(f.id==='pwf'){
   const err=$('#pe'); err.textContent='';
   if($('#pn').value.length<6){err.textContent='Mật khẩu mới cần từ 6 ký tự trở lên.';return}
   btn.disabled=true;
-  try{await api('/api/password',{old:$('#po').value,new:$('#pn').value});$('#pwbox').innerHTML='';toast('Đã đổi mật khẩu. Các thiết bị khác cần đăng nhập lại.')}
+  try{await api('/api/password',{old:await pwKey(acct.user,$('#po').value),new:await pwKey(acct.user,$('#pn').value)});$('#pwbox').innerHTML='';toast('Đã đổi mật khẩu. Các thiết bị khác cần đăng nhập lại.')}
   catch(x){err.textContent=x.message;btn.disabled=false}
  }
 });

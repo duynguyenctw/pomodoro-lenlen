@@ -1,5 +1,4 @@
 // Pomodoro Len Len — Cloudflare Worker: static site + tiny account & sync API backed by D1.
-const ITER = 100000;                 // PBKDF2 iterations (Workers' maximum)
 const TOKEN_DAYS = 30;
 const MAX_BODY = 2_000_000;
 const MAX_SESSIONS = 50000;
@@ -10,11 +9,11 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 const randHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha256 = async (s) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
 
-async function hashPassword(password, saltHex) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const salt = Uint8Array.from(saltHex.match(/../g), (h) => parseInt(h, 16));
-  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: ITER }, key, 256));
-}
+// The browser already stretched the password (PBKDF2-SHA256, 200k rounds, salted with the username) and sends
+// only that 64-hex key, so the expensive part never counts against the Workers free plan's ~10 ms CPU limit.
+// Here we add a per-user random salt and one SHA-256 so a leaked table cannot be replayed as login keys.
+const KEY_RE = /^[0-9a-f]{64}$/;
+const hashPassword = (key, saltHex) => sha256(saltHex + ":" + key);
 function safeEqual(a, b) {
   if (a.length !== b.length) return false;
   let r = 0;
@@ -61,7 +60,7 @@ function cleanCreds(body) {
   const username = String(body.username || "").trim().toLowerCase();
   const password = String(body.password || "");
   if (!USER_RE.test(username)) throw fail(400, "Tên đăng nhập 3–32 ký tự: chữ thường, số, dấu . _ -");
-  if (password.length < 6 || password.length > 200) throw fail(400, "Mật khẩu cần từ 6 ký tự trở lên.");
+  if (!KEY_RE.test(password)) throw fail(400, "Trang đã cũ, hãy tải lại trang rồi thử lại.");
   return { username, password };
 }
 
@@ -127,7 +126,7 @@ async function api(req, env, path) {
     const now = Date.now();
     if (u && u.locked_until > now)
       return fail(429, `Đăng nhập sai quá nhiều lần. Thử lại sau ${Math.ceil((u.locked_until - now) / 60000)} phút.`);
-    const ok = u ? safeEqual(await hashPassword(password, u.salt), u.hash) : (await hashPassword(password, "00".repeat(16)), false);
+    const ok = u ? safeEqual(await hashPassword(password, u.salt), u.hash) : false;
     if (!ok) {
       if (u) {
         const fails = u.fails + 1;
@@ -157,7 +156,7 @@ async function api(req, env, path) {
     const u = await env.DB.prepare("SELECT * FROM users WHERE username = ?").bind(username).first();
     if (!u || !safeEqual(await hashPassword(String(body.old || ""), u.salt), u.hash)) return fail(401, "Mật khẩu hiện tại không đúng.");
     const next = String(body.new || "");
-    if (next.length < 6 || next.length > 200) return fail(400, "Mật khẩu mới cần từ 6 ký tự trở lên.");
+    if (!KEY_RE.test(next)) return fail(400, "Trang đã cũ, hãy tải lại trang rồi thử lại.");
     const salt = randHex(16);
     await env.DB.batch([
       env.DB.prepare("UPDATE users SET salt = ?, hash = ?, fails = 0 WHERE username = ?").bind(salt, await hashPassword(next, salt), username),
