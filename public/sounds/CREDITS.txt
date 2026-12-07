@@ -1,0 +1,4 @@
+Ambient recordings taken from the open-source project Moodist (https://github.com/remvze/moodist),
+trimmed to at most 60 s and re-encoded to 96 kbps MP3. Per Moodist's README these sounds are licensed under the
+Pixabay Content License (https://pixabay.com/service/license-summary/) or CC0
+(https://creativecommons.org/publicdomain/zero/1.0/). Free to use, no attribution required.

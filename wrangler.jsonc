@@ -1,0 +1,20 @@
+{
+  // Cloudflare Workers config: the page, fonts and sounds come from public/, /api/* runs src/worker.js
+  "name": "pomodoro-len-len",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      // No database_id on purpose: the first `wrangler deploy` (also from Workers Builds)
+      // creates a D1 database with this name and later deploys keep using it.
+      "binding": "DB",
+      "database_name": "pomodoro-len-len"
+    }
+  ],
+  "observability": { "enabled": true }
+}
