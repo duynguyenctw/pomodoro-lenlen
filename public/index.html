@@ -161,6 +161,9 @@ dialog#dlg::backdrop{background:rgba(0,0,0,.45)}
 .water .x{position:absolute;top:6px;right:8px;border:0;background:none;color:var(--mut);font-size:20px;min-width:36px;min-height:36px}
 @keyframes wIn{from{transform:translateY(30px);opacity:0}}
 .wnote{display:block;color:#2b8fd6;font-size:13px}
+.row.tw{flex-wrap:wrap}.row.tw label{flex:1 1 100%}
+.twin{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14px;flex:1 1 100%;justify-content:flex-end}
+.twin input{flex:1;max-width:160px;min-width:0;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;transition:transform .3s;z-index:9;max-width:90vw}
 .toast.show{transform:translateX(-50%) translateY(0)}
 #pipv{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;left:0}
@@ -294,6 +297,7 @@ h3.sm{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
    <div class="row"><label for="s-notif">Thông báo trên màn hình <small>hiện khi hết giờ, kể cả ở tab khác</small></label><input class="sw" type="checkbox" id="s-notif"></div>
    <div class="row"><label for="s-water">Nhắc uống nước <small class="wnote" id="wnext"></small></label><input class="sw" type="checkbox" id="s-water"></div>
    <div class="row"><label for="s-wint">Nhắc sau mỗi</label><select id="s-wint"><option value="15">15 phút</option><option value="20">20 phút</option><option value="30">30 phút</option><option value="45">45 phút</option><option value="60">1 giờ</option><option value="90">1 giờ 30 phút</option><option value="120">2 giờ</option></select></div>
+   <div class="row tw"><label for="s-wfrom">Khung giờ nhắc <small id="wwin">ngoài khung giờ này sẽ không nhắc</small></label><span class="twin"><input type="time" id="s-wfrom" aria-label="Giờ bắt đầu nhắc">đến<input type="time" id="s-wto" aria-label="Giờ kết thúc nhắc"></span></div>
    <div class="row"><label for="s-wsnd">Âm thanh nhắc uống nước</label><select id="s-wsnd"><option value="drop">Giọt nước</option><option value="bubble">Bong bóng</option><option value="pour">Rót nước</option><option value="chime">Chuông nhẹ</option><option value="none">Không âm thanh</option></select><button class="btn" id="wtest" aria-label="Nghe thử âm nhắc uống nước">Thử</button></div>
    <div class="row"><label for="s-wrun">Chỉ đếm giờ nhắc khi đồng hồ đang chạy <small>tạm dừng thì lời nhắc cũng tạm dừng</small></label><input class="sw" type="checkbox" id="s-wrun"></div>
    <div class="row"><label for="s-tips">Gợi ý & bài thở trong giờ nghỉ</label><input class="sw" type="checkbox" id="s-tips"></div>
@@ -373,7 +377,7 @@ const LABEL={focus:'Tập trung',short:'Nghỉ ngắn',long:'Nghỉ dài'};
 const toast=(m)=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)};
 
 /* ---------- settings ---------- */
-const DEF={focus:25,short:5,long:15,every:4,autoB:true,autoF:false,ambF:true,alarm:'chime',avol:.7,notif:false,goal:120,amb:.7,range:'7',pal:'tomato',font:'Be Vietnam Pro',clock:'ring',tips:true,water:false,wint:45,wsnd:'drop',wrun:false};
+const DEF={focus:25,short:5,long:15,every:4,autoB:true,autoF:false,ambF:true,alarm:'chime',avol:.7,notif:false,goal:120,amb:.7,range:'7',pal:'tomato',font:'Be Vietnam Pro',clock:'ring',tips:true,water:false,wint:45,wsnd:'drop',wrun:false,wfrom:'08:00',wto:'22:00'};
 const S=Object.assign({},DEF,store.get('settings',{}));
 if(S.font==='Sora'&&!S.fontPicked)S.font='Be Vietnam Pro';
 const saveS=()=>store.set('settings',S);
@@ -864,16 +868,31 @@ function drankWater(){
  wLeft=S.wint*60e3; store.set('wLeft',wLeft); hideWater(); updateWater();
  toast(`Tuyệt! Hôm nay ${wLog[k]} cốc nước.`);
 }
+// Reminder window, in local time. from > to means it runs past midnight (e.g. 20:00 to 02:00); from = to means all day.
+const hmMin=v=>{const [h,m]=String(v||'0:0').split(':').map(Number);return (h||0)*60+(m||0)};
+function inWaterWindow(d=new Date()){
+ const f=hmMin(S.wfrom), t=hmMin(S.wto), c=d.getHours()*60+d.getMinutes();
+ return f===t?true:f<t?(c>=f&&c<t):(c>=f||c<t);
+}
+function wWinNote(){
+ const f=hmMin(S.wfrom), t=hmMin(S.wto);
+ $('#wwin').textContent=f===t?'nhắc cả ngày (giờ bắt đầu trùng giờ kết thúc)':`chỉ nhắc từ ${S.wfrom} đến ${S.wto}${f>t?' hôm sau':''}`;
+}
+let wInPrev=null;
 function updateWater(){
  const el=$('#wnext');
  if(!S.water){el.textContent='';return}
+ if(!inWaterWindow()){el.textContent=`Hôm nay ${cups()} cốc · ngoài khung giờ, sẽ nhắc lại sau ${S.wfrom}`;return}
  const paused=S.wrun&&!st.running, m=Math.max(1,Math.ceil(wLeft/60e3));
  el.textContent=`Hôm nay ${cups()} cốc · ${paused?'đang tạm dừng, còn '+m+' phút':'lần nhắc tới sau '+m+' phút'}`;
 }
 function checkWater(){
  const now=Date.now(), dt=now-wLast; wLast=now;
  if(!S.water)return;
- if(!(S.wrun&&!st.running)){wLeft-=dt; if(wLeft<=0)fireWater()}
+ const inside=inWaterWindow();
+ if(inside&&wInPrev===false)wLeft=S.wint*60e3; // entering the window: first reminder one full interval later
+ wInPrev=inside;
+ if(inside&&!(S.wrun&&!st.running)){wLeft-=dt; if(wLeft<=0)fireWater()}
  store.set('wLeft',wLeft); updateWater();
 }
 setInterval(checkWater,5000);
@@ -884,6 +903,9 @@ $('#wclose').onclick=hideWater;
 $('#wtest').onclick=()=>waterSound();
 $('#s-wsnd').value=S.wsnd; $('#s-wsnd').onchange=e=>{S.wsnd=e.target.value;saveS();waterSound()};
 $('#s-wint').value=S.wint; $('#s-wint').onchange=e=>{S.wint=+e.target.value;saveS();wLeft=S.wint*60e3;store.set('wLeft',wLeft);updateWater()};
+const onWin=()=>{const f=$('#s-wfrom').value,t=$('#s-wto').value;if(!f||!t){$('#s-wfrom').value=S.wfrom;$('#s-wto').value=S.wto;return}
+ S.wfrom=f;S.wto=t;saveS();wWinNote();wInPrev=inWaterWindow();if(!wInPrev)hideWater();updateWater()};
+$('#s-wfrom').value=S.wfrom; $('#s-wto').value=S.wto; $('#s-wfrom').onchange=onWin; $('#s-wto').onchange=onWin; wWinNote();
 $('#s-wrun').checked=S.wrun; $('#s-wrun').onchange=e=>{S.wrun=e.target.checked;saveS();updateWater()};
 $('#s-water').checked=S.water;
 $('#s-water').onchange=async e=>{
@@ -896,7 +918,7 @@ $('#s-water').onchange=async e=>{
 updateWater();
 
 /* ---------- account & sync (only when served by the Cloudflare Worker) ---------- */
-const SYNCK=['focus','short','long','every','autoB','autoF','ambF','alarm','avol','goal','pal','font','fontPicked','clock','tips','water','wint','wsnd','wrun'];
+const SYNCK=['focus','short','long','every','autoB','autoF','ambF','alarm','avol','goal','pal','font','fontPicked','clock','tips','water','wint','wsnd','wrun','wfrom','wto'];
 const sig=()=>JSON.stringify(SYNCK.map(k=>S[k]));
 const acct={token:store.get('token',null),user:store.get('user',null),last:store.get('lastSync',0),msg:'',avail:false};
 let applying=false,syncT=0,syncing=false,again=false,lastSig=sig();
@@ -923,7 +945,7 @@ function schedule(ms){if(!acct.token||!acct.avail)return;clearTimeout(syncT);syn
 function fillSettings(){
  ['focus','short','long','every','goal'].forEach(k=>{$('#s-'+k).value=S[k]});
  ['autoB','autoF','ambF','tips','water','wrun'].forEach(k=>{$('#s-'+k).checked=!!S[k]});
- $('#s-wint').value=S.wint; $('#s-wsnd').value=S.wsnd;
+ $('#s-wint').value=S.wint; $('#s-wsnd').value=S.wsnd; $('#s-wfrom').value=S.wfrom; $('#s-wto').value=S.wto; wWinNote();
  ['alarm','avol','pal','font','clock'].forEach(k=>{$('#s-'+k).value=S[k]});
  if(!st.running&&st.remaining>dur(st.mode)){st.remaining=dur(st.mode);saveSt()}
 }
