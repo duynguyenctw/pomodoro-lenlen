@@ -3,6 +3,9 @@ const TOKEN_DAYS = 30;
 const MAX_BODY = 2_000_000;
 const MAX_SESSIONS = 50000;
 const USER_RE = /^[a-z0-9_.-]{3,32}$/;
+// Leaderboard days, weeks (from Monday) and months are counted in one time zone for everyone: Vietnam, UTC+7.
+const TZ_MIN = 420;
+const dayKey = (t) => new Date(t + TZ_MIN * 60000).toISOString().slice(0, 10);
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -67,7 +70,7 @@ function cleanCreds(body) {
 // ---- data merge: sessions are a union (deduped), settings/presets last-writer-wins ----
 function cleanSession(s) {
   if (!s || typeof s.t !== "number" || typeof s.d !== "number" || !isFinite(s.t) || !isFinite(s.d)) return null;
-  if (s.d < 0 || s.d > 86400) return null;
+  if (s.d < 0 || s.d > 86400 || s.t > Date.now() + 864e5) return null;
   return { t: Math.round(s.t), d: Math.round(s.d), task: String(s.task || "").slice(0, 80), full: !!s.full };
 }
 function merge(a, b) {
@@ -95,7 +98,22 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS tokens (token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS tokens_user ON tokens(username)",
   "CREATE TABLE IF NOT EXISTS data (username TEXT PRIMARY KEY, body TEXT NOT NULL, updated INTEGER NOT NULL)",
+  // Per-user focus seconds per day (UTC+7), kept up to date on every sync: the leaderboard only sums these rows.
+  "CREATE TABLE IF NOT EXISTS daily (username TEXT NOT NULL, day TEXT NOT NULL, secs INTEGER NOT NULL, PRIMARY KEY (username, day))",
+  "CREATE INDEX IF NOT EXISTS daily_day ON daily(day)",
+  "CREATE TABLE IF NOT EXISTS prefs (username TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0)",
 ];
+
+// Leaderboard results are cached in memory for a minute per Worker instance, so a busy page does not rescan D1.
+const lbCache = new Map();
+function rangeStart(range) {
+  const n = new Date(Date.now() + TZ_MIN * 60000);
+  const day = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+  if (range === "day") return day(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());
+  if (range === "week") return day(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - ((n.getUTCDay() + 6) % 7));
+  if (range === "month") return day(n.getUTCFullYear(), n.getUTCMonth(), 1);
+  return "0000-00-00";
+}
 let schemaReady = null;
 function ensureSchema(env) {
   schemaReady ??= env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))).catch((e) => { schemaReady = null; throw e; });
@@ -169,20 +187,77 @@ async function api(req, env, path) {
     const { username } = await auth(req, env);
     const incoming = await readJson(req);
     const row = await env.DB.prepare("SELECT body FROM data WHERE username = ?").bind(username).first();
-    const merged = merge(row ? JSON.parse(row.body) : {}, incoming);
-    await env.DB.prepare(
-      "INSERT INTO data (username, body, updated) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET body = excluded.body, updated = excluded.updated"
-    ).bind(username, JSON.stringify(merged), Date.now()).run();
+    const old = row ? JSON.parse(row.body) : {};
+    const merged = merge(old, incoming);
+    // Recompute daily totals only for days that gained sessions; everything after a wipe or on first run.
+    const rebuild = !old.dailyV || merged.wipedAt > (+old.wipedAt || 0);
+    const known = new Set((old.sessions || []).map((x) => x.t + ":" + x.d));
+    const touched = new Set(merged.sessions.filter((x) => rebuild || !known.has(x.t + ":" + x.d)).map((x) => dayKey(x.t)));
+    const totals = {};
+    for (const x of merged.sessions) {
+      const k = dayKey(x.t);
+      if (touched.has(k)) totals[k] = Math.min(86400, (totals[k] || 0) + x.d);
+    }
+    merged.dailyV = 1;
+    const stmts = [
+      env.DB.prepare(
+        "INSERT INTO data (username, body, updated) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET body = excluded.body, updated = excluded.updated"
+      ).bind(username, JSON.stringify(merged), Date.now()),
+    ];
+    if (rebuild) stmts.push(env.DB.prepare("DELETE FROM daily WHERE username = ?").bind(username));
+    if (touched.size)
+      stmts.push(env.DB.prepare(
+        "INSERT INTO daily (username, day, secs) SELECT ?, key, value FROM json_each(?) WHERE true ON CONFLICT(username, day) DO UPDATE SET secs = excluded.secs"
+      ).bind(username, JSON.stringify(totals)));
+    await env.DB.batch(stmts);
+    if (touched.size || rebuild) lbCache.clear();
     return json(merged);
+  }
+
+  if (path === "/api/leaderboard" && method === "GET") {
+    const { username } = await auth(req, env);
+    const range = new URL(req.url).searchParams.get("range") || "week";
+    if (!["day", "week", "month", "all"].includes(range)) return fail(400, "Khoảng thời gian không hợp lệ.");
+    const from = rangeStart(range);
+    let cached = lbCache.get(range);
+    if (!cached || cached.from !== from || Date.now() - cached.at > 60000) {
+      const { results } = await env.DB.prepare(
+        "SELECT username AS u, SUM(secs) AS s FROM daily WHERE day >= ? AND username NOT IN (SELECT username FROM prefs WHERE hidden = 1) GROUP BY username HAVING s > 0 ORDER BY s DESC, u LIMIT 500"
+      ).bind(from).all();
+      cached = { at: Date.now(), from, rows: results };
+      lbCache.set(range, cached);
+    }
+    const rows = cached.rows;
+    const i = rows.findIndex((r) => r.u === username);
+    const pref = await env.DB.prepare("SELECT hidden FROM prefs WHERE username = ?").bind(username).first();
+    const mine = i >= 0 ? rows[i].s
+      : (await env.DB.prepare("SELECT COALESCE(SUM(secs), 0) AS s FROM daily WHERE username = ? AND day >= ?").bind(username, from).first()).s;
+    return json({
+      range, from, total: rows.length,
+      top: rows.slice(0, 50).map((r, k) => ({ rank: k + 1, user: r.u, secs: r.s })),
+      me: { rank: i >= 0 ? i + 1 : null, secs: mine, hidden: !!pref?.hidden },
+    });
+  }
+
+  if (path === "/api/prefs" && method === "POST") {
+    const { username } = await auth(req, env);
+    const body = await readJson(req);
+    await env.DB.prepare("INSERT INTO prefs (username, hidden) VALUES (?, ?) ON CONFLICT(username) DO UPDATE SET hidden = excluded.hidden")
+      .bind(username, body.hidden ? 1 : 0).run();
+    lbCache.clear();
+    return json({ ok: true, hidden: !!body.hidden });
   }
 
   if (path === "/api/account" && method === "DELETE") {
     const { username } = await auth(req, env);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM data WHERE username = ?").bind(username),
+      env.DB.prepare("DELETE FROM daily WHERE username = ?").bind(username),
+      env.DB.prepare("DELETE FROM prefs WHERE username = ?").bind(username),
       env.DB.prepare("DELETE FROM tokens WHERE username = ?").bind(username),
       env.DB.prepare("DELETE FROM users WHERE username = ?").bind(username),
     ]);
+    lbCache.clear();
     return json({ ok: true });
   }
 

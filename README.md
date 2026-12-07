@@ -51,4 +51,13 @@ Mở http://localhost:8787
 - "Xoá toàn bộ thống kê" khi đang đăng nhập sẽ xoá trên mọi thiết bị.
 - Đồng bộ tự động sau mỗi phiên, khi đổi cài đặt, khi quay lại tab và mỗi 5 phút.
 
+## Bảng xếp hạng
+
+- Xếp hạng theo số phút tập trung: hôm nay, tuần này (từ thứ Hai), tháng này, toàn bộ. Ngày tính theo giờ Việt Nam (UTC+7),
+  đổi được ở hằng số `TZ_MIN` trong `src/worker.js`.
+- Chỉ người đã đăng nhập mới xem được. Mỗi người có thể tắt "Hiện tôi trên bảng" để ẩn tên mình.
+- Số liệu cập nhật mỗi khi người đó đồng bộ (sau mỗi phiên, tối đa vài phút), kết quả lưu tạm 1 phút để tiết kiệm hạn mức D1.
+- Dữ liệu do trình duyệt gửi lên nên dựa trên tin tưởng: máy chủ chỉ chặn các trường hợp vô lý
+  (quá 24 giờ mỗi ngày, phiên ở tương lai).
+
 Âm thanh: bản thu từ dự án mã nguồn mở Moodist (CC0 / Pixabay Content License), xem `public/sounds/CREDITS.txt`.
